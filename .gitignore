@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+
+# Secrets - never commit these
+.env
+.env.local
+.env.*.local
+
+# Build output
+dist/
+build/
+
+# Database dumps and backups: these hold real player emails and
+# password hashes. schema*.sql is structure only and belongs in the repo.
+*.dump
+*.sql.gz
+*.sql.zip
+backup*.sql
+silong_db.sql
+week*.sql
+
+# Uploaded player/NGO content
+**/uploads/reports/
+
+# Logs and editor noise
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
