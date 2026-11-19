@@ -42,6 +42,11 @@ export default function TransparencyPage() {
     { label: 'Coin Purchase Revenue', value: fmtPHP(data?.coinRevenue) },
     { label: 'Total Revenue Raised', value: fmtPHP(data?.totalRevenue), bold: true },
     { label: 'Funds Allocated to NGOs', value: fmtPHP(data?.fundsAllocated) },
+    // Total revenue and funds allocated are two different pots, and showing
+    // them side by side left the reader to work out the difference. This is
+    // what is actually left after the operating slice is held back and the
+    // NGOs have been paid.
+    { label: 'Funds Still Available', value: fmtPHP(data?.fundsRemaining), bold: true },
   ]
 
   return (

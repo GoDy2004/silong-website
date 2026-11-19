@@ -346,6 +346,12 @@ const getRevenue = async (req, res) => {
         operating_percent: operatingPercent,
         operating_slice_php: parseFloat(operatingSlice.toFixed(2)),
         available_for_saplings_php: parseFloat((moneyIn - operatingSlice).toFixed(2)),
+        // What is actually left to hand out. available_for_saplings_php is
+        // the earmark BEFORE anything has been paid; this subtracts the
+        // money already wired to NGOs. Allocating against the earmark
+        // rather than this figure is how a project spends the same peso
+        // twice.
+        unallocated_php: parseFloat((moneyIn - operatingSlice - parseFloat(allocated.total)).toFixed(2)),
         hosting_php_monthly: parseFloat(hostingPhpMonthly.toFixed(2)),
         hosting_months_covered: hostingPhpMonthly > 0
           ? parseFloat((operatingSlice / hostingPhpMonthly).toFixed(2))
@@ -394,15 +400,91 @@ const addRevenue = async (req, res) => {
   }
 };
 
+/**
+ * How much money is still free to hand to an NGO.
+ *
+ *   revenue  -  operating slice  -  everything already allocated
+ *
+ * The operating slice is held back first because hosting has to be paid
+ * whatever else happens. Subtracting past allocations is what stops the
+ * same peso being promised to two NGOs.
+ */
+const unallocatedFunds = async () => {
+  const [[row]] = await db.query(`
+    SELECT
+      (SELECT COALESCE(SUM(amount), 0) FROM revenue_records)   AS revenue,
+      (SELECT COALESCE(SUM(amount), 0) FROM fund_allocations)  AS allocated,
+      COALESCE((SELECT setting_value FROM revenue_settings
+                WHERE setting_key = 'operating_percent'), 10)  AS operating_percent
+  `);
+  const revenue = parseFloat(row.revenue) || 0;
+  const allocated = parseFloat(row.allocated) || 0;
+  const operating = revenue * (parseFloat(row.operating_percent) / 100);
+  const earmarked = revenue - operating;
+  return {
+    revenue,
+    allocated,
+    earmarked: parseFloat(earmarked.toFixed(2)),
+    remaining: parseFloat((earmarked - allocated).toFixed(2))
+  };
+};
+
 const createAllocation = async (req, res) => {
   try {
     const { ngo_id, amount, description, allocation_date } = req.body;
+
+    // This handler previously inserted whatever it was given: no amount
+    // check, no NGO check, no balance check, no audit entry. An admin
+    // could allocate a million pesos the project does not have, and
+    // nothing recorded who did it.
+    const value = parseFloat(amount);
+    if (!Number.isFinite(value) || value <= 0) {
+      return res.status(400).json({ error: 'Amount must be greater than zero' });
+    }
+    if (!ngo_id) {
+      return res.status(400).json({ error: 'An NGO must be selected' });
+    }
+
+    const [[ngo]] = await db.query(
+      'SELECT ngo_id, ngo_name, status FROM ngos WHERE ngo_id = ?', [ngo_id]
+    );
+    if (!ngo) {
+      return res.status(404).json({ error: 'NGO not found' });
+    }
+    if (ngo.status !== 'active') {
+      return res.status(400).json({ error: `${ngo.ngo_name} is not an active partner.` });
+    }
+
+    // THE BALANCE GUARD.
+    const funds = await unallocatedFunds();
+    if (value > funds.remaining) {
+      return res.status(400).json({
+        error: funds.remaining <= 0
+          ? 'There are no unallocated funds left to distribute.'
+          : `Only PHP ${funds.remaining.toFixed(2)} is left to allocate.`,
+        code: 'INSUFFICIENT_FUNDS',
+        remaining_php: funds.remaining,
+        requested_php: value
+      });
+    }
+
     await db.query(
       'INSERT INTO fund_allocations (ngo_id, amount, description, allocation_date, created_by) VALUES (?, ?, ?, ?, ?)',
-      [ngo_id, amount, description, allocation_date, req.user.id]
+      [ngo_id, value, description || null, allocation_date || new Date().toISOString().slice(0, 10), req.user.id]
     );
-    res.status(201).json({ message: 'Fund allocated' });
+
+    await audit.log('FUNDS_ALLOCATED', req.user.id, {
+      ngo_id, ngo_name: ngo.ngo_name, amount: value,
+      remaining_after: parseFloat((funds.remaining - value).toFixed(2))
+    }, req.ip);
+
+    const after = await unallocatedFunds();
+    res.status(201).json({
+      message: 'Fund allocated',
+      remaining_php: after.remaining
+    });
   } catch (err) {
+    console.error(err);
     res.status(500).json({ error: 'Failed to create allocation' });
   }
 };

@@ -11,6 +11,7 @@ export default function AdminRevenue() {
   const [loading, setLoading] = useState(true)
   const [showAdd, setShowAdd] = useState(false)
   const [showAlloc, setShowAlloc] = useState(false)
+  const [allocError, setAllocError] = useState('')
   // Collapsed by default. The panel's job is the verdict; the arithmetic is
   // there for whoever wants to check it, which is not every page load.
   const [showWorking, setShowWorking] = useState(false)
@@ -37,9 +38,17 @@ export default function AdminRevenue() {
   }
 
   const handleAllocate = async (e) => {
-    e.preventDefault(); setSaving(true)
-    try { await api.post('/admin/allocations', allocForm); setShowAlloc(false); fetchAll() }
-    catch (err) { alert(err.response?.data?.error || 'Failed') }
+    e.preventDefault(); setSaving(true); setAllocError('')
+    try {
+      await api.post('/admin/allocations', allocForm)
+      setShowAlloc(false)
+      setAllocForm({ ngo_id: '', amount: '', description: '', allocation_date: new Date().toISOString().split('T')[0] })
+      fetchAll()
+    } catch (err) {
+      // Shown in the form rather than an alert() so the admin can correct
+      // the amount without retyping the whole thing.
+      setAllocError(err.response?.data?.error || 'Failed to allocate funds')
+    }
     finally { setSaving(false) }
   }
 
@@ -322,8 +331,13 @@ export default function AdminRevenue() {
       )}
 
       {showAlloc && (
-        <Modal title="Allocate Funds to NGO" onClose={() => setShowAlloc(false)}>
+        <Modal title="Allocate Funds to NGO" onClose={() => { setShowAlloc(false); setAllocError('') }}>
           <form onSubmit={handleAllocate} className="space-y-4">
+            {allocError && (
+              <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">
+                {allocError}
+              </div>
+            )}
             <div>
               <label className="label">NGO Partner</label>
               <select className="input" required value={allocForm.ngo_id} onChange={e => setAllocForm({ ...allocForm, ngo_id: e.target.value })}>
@@ -336,7 +350,15 @@ export default function AdminRevenue() {
             <div>
               <label className="label">Amount (₱)</label>
               <input type="number" step="0.01" className="input" required min="1"
+                max={data?.commitments?.unallocated_php ?? undefined}
                 value={allocForm.amount} onChange={e => setAllocForm({ ...allocForm, amount: e.target.value })} />
+              {/* The server refuses anything above this. Showing it here
+                  means the admin sees the ceiling before typing a number
+                  rather than after being rejected. */}
+              <p className="text-xs text-gray-500 mt-1">
+                {fmtPHP(data?.commitments?.unallocated_php ?? 0)} left to allocate
+                {' '}&middot; {fmtPHP(data?.commitments?.allocated_php ?? 0)} already paid out
+              </p>
             </div>
             <div>
               <label className="label">Allocation Date</label>

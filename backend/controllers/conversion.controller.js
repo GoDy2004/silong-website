@@ -1,6 +1,36 @@
 const db = require('../config/database');
 const notifService = require('../services/notification.service');
 
+/**
+ * How many more saplings current revenue can honestly pay for.
+ *
+ * A sponsorship is a promise that a real tree gets planted, and the promise
+ * is only good if revenue covers it. "Funded" is derived the same way
+ * revenue.service.js derives it -- total revenue minus the operating slice,
+ * divided by the cost of a sapling -- so the two never disagree. "Sponsored"
+ * is what players have already been promised.
+ *
+ * The operating slice is SUBTRACTED rather than the total multiplied by the
+ * allocation percentage, so that every peso is accounted for even if an
+ * administrator ever edits one percentage and forgets the other.
+ */
+const saplingsStillFunded = async (conn = db) => {
+  const [[row]] = await conn.query(`
+    SELECT
+      FLOOR(
+        (SELECT COALESCE(SUM(amount), 0) FROM revenue_records)
+        * (1 - COALESCE((SELECT setting_value FROM revenue_settings
+                         WHERE setting_key = 'operating_percent'), 10) / 100)
+        / COALESCE((SELECT setting_value FROM revenue_settings
+                    WHERE setting_key = 'sapling_cost_php'), 25)
+      ) AS funded,
+      (SELECT COALESCE(SUM(tree_quantity), 0) FROM sponsorships) AS sponsored
+  `);
+  const funded = Number(row.funded) || 0;
+  const sponsored = Number(row.sponsored) || 0;
+  return { funded, sponsored, remaining: Math.max(0, funded - sponsored) };
+};
+
 // ============ PUBLIC / GAME ============
 
 const getConversionRate = async (req, res) => {
@@ -8,7 +38,15 @@ const getConversionRate = async (req, res) => {
     const [[setting]] = await db.query(
       'SELECT * FROM conversion_settings WHERE is_active = 1 ORDER BY setting_id DESC LIMIT 1'
     );
-    res.json(setting || { coins_per_sapling: 12000, is_active: true });
+    // saplings_available lets the game show the limit up front instead of
+    // letting a player tap Sponsor and only then be refused.
+    const funding = await saplingsStillFunded();
+    res.json({
+      ...(setting || { coins_per_sapling: 12000, is_active: true }),
+      saplings_available: funding.remaining,
+      saplings_funded: funding.funded,
+      saplings_sponsored: funding.sponsored
+    });
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch conversion rate' });
   }
@@ -78,6 +116,23 @@ const convertCoinsToSaplings = async (req, res) => {
         error: 'Insufficient coins',
         required: totalCost,
         current: wallet?.coin_balance || 0
+      });
+    }
+
+    // FUNDING GATE.
+    //
+    // Refuses a sponsorship that revenue cannot pay for. Without this the
+    // game can promise more trees than SILONG can buy, which is the one
+    // claim the whole project rests on.
+    const funding = await saplingsStillFunded();
+    if (sapling_count > funding.remaining) {
+      return res.status(409).json({
+        error: funding.remaining === 0
+          ? 'Every funded sapling has been claimed for now. More open up as SILONG receives revenue.'
+          : `Only ${funding.remaining} funded sapling${funding.remaining === 1 ? '' : 's'} left right now.`,
+        code: 'FUNDING_LIMIT',
+        saplings_available: funding.remaining,
+        requested: sapling_count
       });
     }
 

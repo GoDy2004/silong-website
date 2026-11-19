@@ -1,5 +1,6 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
 const db = require('../config/database');
 const notifService = require('../services/notification.service');
 const revenueService = require('../services/revenue.service');
@@ -58,8 +59,16 @@ const gameRegister = async (req, res) => {
     await db.query('INSERT IGNORE INTO player_wallets (player_id, coin_balance) VALUES (?, 0)', [player_id]);
     await db.query('INSERT IGNORE INTO player_game_progress (player_id) VALUES (?)', [player_id]);
 
+    // New accounts get a session id straight away, for the same reason
+    // logins do -- see the note in gameLogin below.
+    const session_id = crypto.randomBytes(16).toString('hex');
+    await db.query(
+      'UPDATE game_players SET active_session_id = ? WHERE player_id = ?',
+      [session_id, player_id]
+    );
+
     const token = jwt.sign(
-      { player_id, game_user_id: username },
+      { player_id, game_user_id: username, session_id },
       process.env.JWT_SECRET,
       { expiresIn: '24h' }
     );
@@ -106,8 +115,22 @@ const gameLogin = async (req, res) => {
       [player.player_id]
     );
 
+    // ONE DEVICE AT A TIME.
+    //
+    // A fresh session id is minted on every login, stored on the player
+    // row, and carried inside the token. gameAuth rejects any token whose
+    // session id is not the current one, so signing in elsewhere signs the
+    // previous device out. Without this, two devices on one account
+    // autosave over each other every five seconds and whichever wrote last
+    // wins -- quietly destroying trees, leaves and coins.
+    const session_id = crypto.randomBytes(16).toString('hex');
+    await db.query(
+      'UPDATE game_players SET active_session_id = ? WHERE player_id = ?',
+      [session_id, player.player_id]
+    );
+
     const token = jwt.sign(
-      { player_id: player.player_id, game_user_id: player.game_user_id },
+      { player_id: player.player_id, game_user_id: player.game_user_id, session_id },
       process.env.JWT_SECRET,
       { expiresIn: '24h' }
     );
@@ -125,6 +148,26 @@ const gameAuth = async (req, res, next) => {
     const token = req.headers.authorization?.split(' ')[1];
     if (!token) return res.status(401).json({ error: 'Token required' });
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+    const [[row]] = await db.query(
+      'SELECT active_session_id FROM game_players WHERE player_id = ?',
+      [decoded.player_id]
+    );
+    if (!row) return res.status(401).json({ error: 'Account not found' });
+
+    // Tokens issued before this update carry no session_id. Accepting them
+    // would leave the old two-devices-at-once behaviour in place, so they
+    // are refused and the player simply signs in again.
+    //
+    // The distinct code lets the game tell "you were signed out elsewhere"
+    // apart from an expired token, and show the right message.
+    if (!decoded.session_id || row.active_session_id !== decoded.session_id) {
+      return res.status(401).json({
+        error: 'Someone signed in to this account on another device.',
+        code: 'SESSION_REPLACED'
+      });
+    }
+
     req.gamePlayer = decoded;
     next();
   } catch {
@@ -368,7 +411,17 @@ const saveProgress = async (req, res) => {
 
 // Highest number of leaves accepted in one sale. A request above this is a
 // tampered client, not a player.
-const MAX_LEAVES_PER_SELL = 500;
+//
+// 500 was BELOW what honest play produces. The farm has 18 plots and a
+// watered tree drops 30 leaves per cycle, so one watering of a full farm
+// yields 540 leaves -- a player who planted everything could never sell
+// again. This figure sits far above any plausible hoard (about 37 full
+// waterings) and exists only to reject absurd values.
+//
+// Inflated leaves are also far less harmful than they were: sponsorship is
+// now capped by real revenue in conversion.controller.js, so fabricated
+// coins cannot be turned into real saplings.
+const MAX_LEAVES_PER_SELL = 20000;
 
 // Sell leaves/fruit: prices each type from seed_types, credits the wallet,
 // updates lifetime stats, checks achievements/tasks.

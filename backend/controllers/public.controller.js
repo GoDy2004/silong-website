@@ -27,6 +27,16 @@ const getTransparencyData = async (req, res) => {
     const [[fundsAllocated]] = await db.query('SELECT COALESCE(SUM(amount), 0) as total FROM fund_allocations');
     const [[treesSponsored]] = await db.query('SELECT COALESCE(SUM(tree_quantity), 0) as total FROM sponsorships');
     const [[treesPlanted]] = await db.query('SELECT COALESCE(SUM(tree_count), 0) as total FROM planting_reports WHERE status = "approved"');
+    // The Transparency page shows these two as tiles ("Completed Projects"
+    // and "Partner NGOs"). They were read by the page but never sent, so
+    // both rendered empty.
+    const [[approvedReports]] = await db.query('SELECT COUNT(*) as count FROM planting_reports WHERE status = "approved"');
+    const [[ngoCount]] = await db.query('SELECT COUNT(*) as count FROM ngos WHERE status = "active"');
+
+    const [[opSetting]] = await db.query(
+      "SELECT setting_value FROM revenue_settings WHERE setting_key = 'operating_percent'"
+    );
+    const operatingPercent = parseFloat(opSetting?.setting_value) || 10;
 
     const revenueMap = {};
     revenueBySource.forEach(r => { revenueMap[r.source] = parseFloat(r.total); });
@@ -38,7 +48,17 @@ const getTransparencyData = async (req, res) => {
       totalRevenue: parseFloat(totalRevenue.total),
       fundsAllocated: parseFloat(fundsAllocated.total),
       treesSponsored: parseInt(treesSponsored.total),
-      treesPlanted: parseInt(treesPlanted.total)
+      treesPlanted: parseInt(treesPlanted.total),
+      approvedReports: parseInt(approvedReports.count),
+      partnerNGOs: parseInt(ngoCount.count),
+      // What is left after the operating slice is held back and the money
+      // already paid to NGOs is taken out. Without this the page shows
+      // total revenue and total allocated side by side and leaves the
+      // reader to work out that they are not the same pot.
+      fundsRemaining: parseFloat(
+        (parseFloat(totalRevenue.total) * (1 - operatingPercent / 100)
+         - parseFloat(fundsAllocated.total)).toFixed(2)
+      )
     });
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch transparency data' });
