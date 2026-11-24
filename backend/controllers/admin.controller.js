@@ -346,12 +346,26 @@ const getRevenue = async (req, res) => {
         operating_percent: operatingPercent,
         operating_slice_php: parseFloat(operatingSlice.toFixed(2)),
         available_for_saplings_php: parseFloat((moneyIn - operatingSlice).toFixed(2)),
-        // What is actually left to hand out. available_for_saplings_php is
-        // the earmark BEFORE anything has been paid; this subtracts the
-        // money already wired to NGOs. Allocating against the earmark
-        // rather than this figure is how a project spends the same peso
-        // twice.
+
+        // THREE FIGURES, THREE DIFFERENT QUESTIONS.
+        //
+        // available_for_saplings_php — the whole earmark, before anything
+        //   is promised or paid. Useful as a total, useless as a limit.
+        //
+        // unallocated_php — cash still in hand. This is what bounds a
+        //   transfer to an NGO: you cannot wire money you have spent.
+        //
+        // spare_php — what is free to back NEW sponsorships. A sponsorship
+        //   promises a tree and an allocation pays for one; they are two
+        //   stages of the same peso, so the LARGER of the two is what has
+        //   really been spoken for. Subtracting both would charge every
+        //   sponsorship twice and close the game long before the money ran
+        //   out; subtracting only the promises would miss money given to an
+        //   NGO over and above the trees players asked for.
         unallocated_php: parseFloat((moneyIn - operatingSlice - parseFloat(allocated.total)).toFixed(2)),
+        spoken_for_php: parseFloat(Math.max(saplingsSponsored * saplingCost, parseFloat(allocated.total)).toFixed(2)),
+        spare_php: parseFloat((moneyIn - operatingSlice
+                    - Math.max(saplingsSponsored * saplingCost, parseFloat(allocated.total))).toFixed(2)),
         hosting_php_monthly: parseFloat(hostingPhpMonthly.toFixed(2)),
         hosting_months_covered: hostingPhpMonthly > 0
           ? parseFloat((operatingSlice / hostingPhpMonthly).toFixed(2))

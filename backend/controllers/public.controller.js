@@ -55,6 +55,10 @@ const getTransparencyData = async (req, res) => {
       // already paid to NGOs is taken out. Without this the page shows
       // total revenue and total allocated side by side and leaves the
       // reader to work out that they are not the same pot.
+      // Cash still held: the earmark less what has actually been paid out.
+      // Deliberately NOT less the saplings players have promised, because
+      // that money has not left yet -- it is still in the account, waiting
+      // to be sent to an NGO.
       fundsRemaining: parseFloat(
         (parseFloat(totalRevenue.total) * (1 - operatingPercent / 100)
          - parseFloat(fundsAllocated.total)).toFixed(2)

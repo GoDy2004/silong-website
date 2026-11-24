@@ -17,18 +17,45 @@ const notifService = require('../services/notification.service');
 const saplingsStillFunded = async (conn = db) => {
   const [[row]] = await conn.query(`
     SELECT
-      FLOOR(
-        (SELECT COALESCE(SUM(amount), 0) FROM revenue_records)
-        * (1 - COALESCE((SELECT setting_value FROM revenue_settings
-                         WHERE setting_key = 'operating_percent'), 10) / 100)
-        / COALESCE((SELECT setting_value FROM revenue_settings
-                    WHERE setting_key = 'sapling_cost_php'), 25)
-      ) AS funded,
-      (SELECT COALESCE(SUM(tree_quantity), 0) FROM sponsorships) AS sponsored
+      (SELECT COALESCE(SUM(amount), 0) FROM revenue_records)      AS revenue,
+      (SELECT COALESCE(SUM(amount), 0) FROM fund_allocations)     AS allocated,
+      (SELECT COALESCE(SUM(tree_quantity), 0) FROM sponsorships)  AS sponsored,
+      COALESCE((SELECT setting_value FROM revenue_settings
+                WHERE setting_key = 'operating_percent'), 10)     AS operating_percent,
+      COALESCE((SELECT setting_value FROM revenue_settings
+                WHERE setting_key = 'sapling_cost_php'), 25)      AS sapling_cost
   `);
-  const funded = Number(row.funded) || 0;
+
+  const revenue = Number(row.revenue) || 0;
+  const allocated = Number(row.allocated) || 0;
   const sponsored = Number(row.sponsored) || 0;
-  return { funded, sponsored, remaining: Math.max(0, funded - sponsored) };
+  const cost = Number(row.sapling_cost) || 25;
+  const earmarked = revenue * (1 - (Number(row.operating_percent) || 10) / 100);
+
+  // A sponsorship promises a tree; an allocation pays for one. They are two
+  // stages of the SAME peso, not two separate drains, so the larger of the
+  // two is what has actually been spoken for.
+  //
+  // Subtracting both would charge every sponsorship twice -- once when the
+  // player makes it and again when the money reaches the NGO -- and
+  // sponsorship would close long before the money ran out. Taking only the
+  // committed figure would miss money paid to an NGO over and above the
+  // trees players asked for.
+  const committed = sponsored * cost;
+  const spokenFor = Math.max(committed, allocated);
+
+  const availablePhp = earmarked - spokenFor;
+  const funded = Math.floor(earmarked / cost);
+
+  return {
+    funded,
+    sponsored,
+    allocated,
+    committed_php: parseFloat(committed.toFixed(2)),
+    earmarked_php: parseFloat(earmarked.toFixed(2)),
+    available_php: parseFloat(Math.max(0, availablePhp).toFixed(2)),
+    remaining: Math.max(0, Math.floor(availablePhp / cost))
+  };
 };
 
 // ============ PUBLIC / GAME ============
@@ -45,7 +72,8 @@ const getConversionRate = async (req, res) => {
       ...(setting || { coins_per_sapling: 12000, is_active: true }),
       saplings_available: funding.remaining,
       saplings_funded: funding.funded,
-      saplings_sponsored: funding.sponsored
+      saplings_sponsored: funding.sponsored,
+      funds_available_php: funding.available_php
     });
   } catch (err) {
     res.status(500).json({ error: 'Failed to fetch conversion rate' });

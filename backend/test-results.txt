@@ -1,0 +1,432 @@
+FAIL __tests__/SILONG_CASE_046.test.js
+  ● CASE-046: coins are deducted, the sponsorship is recorded and the rank rises
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 1
+    Received: undefined
+
+    [0m [90m 58 |[39m   [90m// the sponsorship went through[39m
+     [90m 59 |[39m   [36mconst[39m body [33m=[39m res[33m.[39mjson[33m.[39mmock[33m.[39mcalls[[35m0[39m][[35m0[39m][33m;[39m
+    [31m[1m>[22m[39m[90m 60 |[39m   expect(body[33m.[39msaplings_sponsored)[33m.[39mtoBe([35m1[39m)[33m;[39m
+     [90m    |[39m                                   [31m[1m^[22m[39m
+     [90m 61 |[39m   expect(body[33m.[39mcoins_used)[33m.[39mtoBe([33mRATE[39m)[33m;[39m
+     [90m 62 |[39m   expect(body[33m.[39msponsorship_id)[33m.[39mtoBe([35m55[39m)[33m;[39m
+     [90m 63 |[39m[0m
+
+      at Object.toBe (__tests__/SILONG_CASE_046.test.js:60:35)
+
+FAIL __tests__/SILONG_CASE_064.test.js
+  ● CASE-064 (c): the panel is told how many funded saplings are left to claim
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 3
+    Received: 0
+
+    [0m [90m 72 |[39m   [36mawait[39m getConversionRate({}[33m,[39m res)[33m;[39m
+     [90m 73 |[39m
+    [31m[1m>[22m[39m[90m 74 |[39m   expect(res[33m.[39mjson[33m.[39mmock[33m.[39mcalls[[35m0[39m][[35m0[39m][33m.[39msaplings_available)[33m.[39mtoBe([35m3[39m)[33m;[39m
+     [90m    |[39m                                                        [31m[1m^[22m[39m
+     [90m 75 |[39m })[33m;[39m
+     [90m 76 |[39m[0m
+
+      at Object.toBe (__tests__/SILONG_CASE_064.test.js:74:56)
+
+FAIL __tests__/SILONG_CASE_093.test.js
+  ● CASE-093 (c): the very next conversion charges the new rate
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 8000
+    Received: undefined
+
+    [0m [90m 91 |[39m
+     [90m 92 |[39m   [90m// 8,000 was charged, not the 12,000 that was in force before[39m
+    [31m[1m>[22m[39m[90m 93 |[39m   expect(res[33m.[39mjson[33m.[39mmock[33m.[39mcalls[[35m0[39m][[35m0[39m][33m.[39mcoins_used)[33m.[39mtoBe([35m8000[39m)[33m;[39m
+     [90m    |[39m                                                [31m[1m^[22m[39m
+     [90m 94 |[39m
+     [90m 95 |[39m   [36mconst[39m deduct [33m=[39m conn[33m.[39mquery[33m.[39mmock[33m.[39mcalls[33m.[39mfind((c) [33m=>[39m c[[35m0[39m][33m.[39mincludes([32m'UPDATE player_wallets'[39m))[33m;[39m
+     [90m 96 |[39m   expect(deduct[[35m1[39m])[33m.[39mtoEqual([[35m8000[39m[33m,[39m [35m7[39m])[33m;[39m[0m
+
+      at Object.toBe (__tests__/SILONG_CASE_093.test.js:93:48)
+
+PASS __tests__/SILONG_CASE_085.test.js
+FAIL __tests__/SILONG_CASE_049.test.js
+  ● CASE-049: the rate reply reports nothing available when every funded sapling is claimed
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 6
+    Received: 0
+
+    [0m [90m 35 |[39m   [36mconst[39m body [33m=[39m res[33m.[39mjson[33m.[39mmock[33m.[39mcalls[[35m0[39m][[35m0[39m][33m;[39m
+     [90m 36 |[39m   expect(body[33m.[39msaplings_available)[33m.[39mtoBe([35m0[39m)[33m;[39m   [90m// the button is shown unavailable[39m
+    [31m[1m>[22m[39m[90m 37 |[39m   expect(body[33m.[39msaplings_funded)[33m.[39mtoBe([35m6[39m)[33m;[39m
+     [90m    |[39m                                [31m[1m^[22m[39m
+     [90m 38 |[39m   expect(body[33m.[39msaplings_sponsored)[33m.[39mtoBe([35m6[39m)[33m;[39m
+     [90m 39 |[39m   expect(body[33m.[39mcoins_per_sapling)[33m.[39mtoBe([35m12000[39m)[33m;[39m
+     [90m 40 |[39m })[33m;[39m[0m
+
+      at Object.toBe (__tests__/SILONG_CASE_049.test.js:37:32)
+
+  ● CASE-049 (b): the same reply reports what is available once revenue covers more
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 3
+    Received: 0
+
+    [0m [90m 48 |[39m   [36mawait[39m getConversionRate({}[33m,[39m res)[33m;[39m
+     [90m 49 |[39m
+    [31m[1m>[22m[39m[90m 50 |[39m   expect(res[33m.[39mjson[33m.[39mmock[33m.[39mcalls[[35m0[39m][[35m0[39m][33m.[39msaplings_available)[33m.[39mtoBe([35m3[39m)[33m;[39m
+     [90m    |[39m                                                        [31m[1m^[22m[39m
+     [90m 51 |[39m })[33m;[39m
+     [90m 52 |[39m
+     [90m 53 |[39m test([32m'CASE-049 (c): more sponsored than funded never reports a negative number'[39m[33m,[39m [36masync[39m () [33m=>[39m {[0m
+
+      at Object.toBe (__tests__/SILONG_CASE_049.test.js:50:56)
+
+FAIL __tests__/SILONG_CASE_048.test.js
+  ● CASE-048: sponsoring beyond the funded saplings is refused, and the remainder is stated
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 2
+    Received: 0
+
+    [0m [90m 52 |[39m   [36mconst[39m body [33m=[39m res[33m.[39mjson[33m.[39mmock[33m.[39mcalls[[35m0[39m][[35m0[39m][33m;[39m
+     [90m 53 |[39m   expect(body[33m.[39mcode)[33m.[39mtoBe([32m'FUNDING_LIMIT'[39m)[33m;[39m
+    [31m[1m>[22m[39m[90m 54 |[39m   expect(body[33m.[39msaplings_available)[33m.[39mtoBe([35m2[39m)[33m;[39m
+     [90m    |[39m                                   [31m[1m^[22m[39m
+     [90m 55 |[39m   expect(body[33m.[39mrequested)[33m.[39mtoBe([35m5[39m)[33m;[39m
+     [90m 56 |[39m   expect(body[33m.[39merror)[33m.[39mtoContain([32m'Only 2 funded saplings left'[39m)[33m;[39m
+     [90m 57 |[39m[0m
+
+      at Object.toBe (__tests__/SILONG_CASE_048.test.js:54:35)
+
+PASS __tests__/SILONG_CASE_092.test.js
+PASS __tests__/SILONG_CASE_035.test.js
+PASS __tests__/SILONG_CASE_036.test.js
+PASS __tests__/SILONG_CASE_045.test.js
+  ● Console
+
+    console.log
+      [ads] status player=7 eligible=false reason=Do something in-game (water, sell, or collect leaves) before watching another ad.
+
+      at log (controllers/game.controller.js:662:13)
+
+    console.log
+      [ads] status player=7 eligible=true reason=-
+
+      at log (controllers/game.controller.js:662:13)
+
+    console.log
+      [ads] status player=99 eligible=false reason=Play a bit first (water, sell, or collect leaves) before watching an ad.
+
+      at log (controllers/game.controller.js:662:13)
+
+    console.log
+      [ads] watch player=7 eligible=false reason=Please wait a bit before watching another ad.
+
+      at log (controllers/game.controller.js:677:13)
+
+PASS __tests__/SILONG_CASE_001.test.js
+PASS __tests__/SILONG_CASE_004.test.js
+PASS __tests__/SILONG_CASE_082.test.js
+PASS __tests__/SILONG_CASE_007.test.js
+PASS __tests__/SILONG_CASE_010.test.js
+PASS __tests__/SILONG_CASE_011.test.js
+PASS __tests__/SILONG_CASE_081.test.js
+PASS __tests__/SILONG_CASE_013.test.js
+PASS __tests__/SILONG_CASE_012.test.js
+PASS __tests__/SILONG_CASE_005.test.js
+PASS __tests__/SILONG_CASE_074.test.js
+PASS __tests__/SILONG_CASE_033.test.js
+  ● Console
+
+    console.warn
+      Rejected oversized sell from player 7: 20001 leaves
+
+    [0m [90m 479 |[39m     }
+     [90m 480 |[39m     [36mif[39m (totalLeaves [33m>[39m [33mMAX_LEAVES_PER_SELL[39m) {
+    [31m[1m>[22m[39m[90m 481 |[39m       console[33m.[39mwarn([32m`Rejected oversized sell from player ${pid}: ${totalLeaves} leaves`[39m)[33m;[39m
+     [90m     |[39m               [31m[1m^[22m[39m
+     [90m 482 |[39m       [36mreturn[39m res[33m.[39mstatus([35m400[39m)[33m.[39mjson({
+     [90m 483 |[39m         error[33m:[39m [32m`You can sell at most ${MAX_LEAVES_PER_SELL} leaves at a time.`[39m
+     [90m 484 |[39m       })[33m;[39m[0m
+
+      at warn (controllers/game.controller.js:481:15)
+      at Object.<anonymous> (__tests__/SILONG_CASE_033.test.js:38:3)
+
+    console.warn
+      Rejected oversized sell from player 7: 21000 leaves
+
+    [0m [90m 479 |[39m     }
+     [90m 480 |[39m     [36mif[39m (totalLeaves [33m>[39m [33mMAX_LEAVES_PER_SELL[39m) {
+    [31m[1m>[22m[39m[90m 481 |[39m       console[33m.[39mwarn([32m`Rejected oversized sell from player ${pid}: ${totalLeaves} leaves`[39m)[33m;[39m
+     [90m     |[39m               [31m[1m^[22m[39m
+     [90m 482 |[39m       [36mreturn[39m res[33m.[39mstatus([35m400[39m)[33m.[39mjson({
+     [90m 483 |[39m         error[33m:[39m [32m`You can sell at most ${MAX_LEAVES_PER_SELL} leaves at a time.`[39m
+     [90m 484 |[39m       })[33m;[39m[0m
+
+      at warn (controllers/game.controller.js:481:15)
+      at Object.<anonymous> (__tests__/SILONG_CASE_033.test.js:62:3)
+
+    console.error
+      TypeError: Cannot read properties of undefined (reading 'total_leaves_sold')
+          at total_leaves_sold (C:\Users\Gody\Downloads\SILONG WEBSITE\silong\backend\controllers\game.controller.js:530:71)
+          at processTicksAndRejections (node:internal/process/task_queues:95:5)
+          at Object.<anonymous> (C:\Users\Gody\Downloads\SILONG WEBSITE\silong\backend\__tests__\SILONG_CASE_033.test.js:87:3)
+
+    [0m [90m 542 |[39m     })[33m;[39m
+     [90m 543 |[39m   } [36mcatch[39m (err) {
+    [31m[1m>[22m[39m[90m 544 |[39m     console[33m.[39merror(err)[33m;[39m
+     [90m     |[39m             [31m[1m^[22m[39m
+     [90m 545 |[39m     res[33m.[39mstatus([35m500[39m)[33m.[39mjson({ error[33m:[39m [32m'Failed to sell leaves'[39m })[33m;[39m
+     [90m 546 |[39m   }
+     [90m 547 |[39m }[33m;[39m[0m
+
+      at error (controllers/game.controller.js:544:13)
+      at Object.<anonymous> (__tests__/SILONG_CASE_033.test.js:87:3)
+
+PASS __tests__/SILONG_CASE_052.test.js
+PASS __tests__/SILONG_CASE_053.test.js
+PASS __tests__/SILONG_CASE_079.test.js
+PASS __tests__/SILONG_CASE_044.test.js
+  ● Console
+
+    console.log
+      [ads] status player=7 eligible=false reason=Daily ad limit reached. Come back tomorrow.
+
+      at log (controllers/game.controller.js:662:13)
+
+    console.log
+      [ads] status player=7 eligible=true reason=-
+
+      at log (controllers/game.controller.js:662:13)
+
+    console.log
+      [ads] status player=7 eligible=false reason=Hourly ad limit reached. Try again later.
+
+      at log (controllers/game.controller.js:662:13)
+
+PASS __tests__/SILONG_CASE_014.test.js
+PASS __tests__/SILONG_CASE_034.test.js
+PASS __tests__/SILONG_CASE_075.test.js
+PASS __tests__/SILONG_CASE_099.test.js
+PASS __tests__/SILONG_CASE_032.test.js
+  ● Console
+
+    console.error
+      TypeError: Cannot read properties of undefined (reading 'total_leaves_sold')
+          at total_leaves_sold (C:\Users\Gody\Downloads\SILONG WEBSITE\silong\backend\controllers\game.controller.js:530:71)
+          at processTicksAndRejections (node:internal/process/task_queues:95:5)
+          at Object.<anonymous> (C:\Users\Gody\Downloads\SILONG WEBSITE\silong\backend\__tests__\SILONG_CASE_032.test.js:46:3)
+
+    [0m [90m 542 |[39m     })[33m;[39m
+     [90m 543 |[39m   } [36mcatch[39m (err) {
+    [31m[1m>[22m[39m[90m 544 |[39m     console[33m.[39merror(err)[33m;[39m
+     [90m     |[39m             [31m[1m^[22m[39m
+     [90m 545 |[39m     res[33m.[39mstatus([35m500[39m)[33m.[39mjson({ error[33m:[39m [32m'Failed to sell leaves'[39m })[33m;[39m
+     [90m 546 |[39m   }
+     [90m 547 |[39m }[33m;[39m[0m
+
+      at error (controllers/game.controller.js:544:13)
+      at Object.<anonymous> (__tests__/SILONG_CASE_032.test.js:46:3)
+
+    console.error
+      TypeError: Cannot read properties of undefined (reading 'total_leaves_sold')
+          at total_leaves_sold (C:\Users\Gody\Downloads\SILONG WEBSITE\silong\backend\controllers\game.controller.js:530:71)
+          at processTicksAndRejections (node:internal/process/task_queues:95:5)
+          at Object.<anonymous> (C:\Users\Gody\Downloads\SILONG WEBSITE\silong\backend\__tests__\SILONG_CASE_032.test.js:76:3)
+
+    [0m [90m 542 |[39m     })[33m;[39m
+     [90m 543 |[39m   } [36mcatch[39m (err) {
+    [31m[1m>[22m[39m[90m 544 |[39m     console[33m.[39merror(err)[33m;[39m
+     [90m     |[39m             [31m[1m^[22m[39m
+     [90m 545 |[39m     res[33m.[39mstatus([35m500[39m)[33m.[39mjson({ error[33m:[39m [32m'Failed to sell leaves'[39m })[33m;[39m
+     [90m 546 |[39m   }
+     [90m 547 |[39m }[33m;[39m[0m
+
+      at error (controllers/game.controller.js:544:13)
+      at Object.<anonymous> (__tests__/SILONG_CASE_032.test.js:76:3)
+
+PASS __tests__/SILONG_CASE_025.test.js
+PASS __tests__/SILONG_CASE_043.test.js
+  ● Console
+
+    console.log
+      [ads] status player=7 eligible=false reason=Hourly ad limit reached. Try again later.
+
+      at log (controllers/game.controller.js:662:13)
+
+    console.log
+      [ads] watch player=7 eligible=false reason=Hourly ad limit reached. Try again later.
+
+      at log (controllers/game.controller.js:677:13)
+
+    console.log
+      [ads] status player=7 eligible=true reason=-
+
+      at log (controllers/game.controller.js:662:13)
+
+PASS __tests__/SILONG_CASE_016.test.js
+PASS __tests__/SILONG_CASE_084.test.js
+PASS __tests__/SILONG_CASE_006.test.js
+PASS __tests__/SILONG_CASE_059.test.js
+PASS __tests__/SILONG_CASE_055.test.js
+PASS __tests__/SILONG_CASE_002.test.js
+PASS __tests__/SILONG_CASE_008.test.js
+PASS __tests__/SILONG_CASE_101.test.js
+PASS __tests__/SILONG_CASE_050.test.js
+PASS __tests__/SILONG_CASE_067.test.js
+PASS __tests__/SILONG_CASE_094.test.js
+PASS __tests__/SILONG_CASE_060.test.js
+PASS __tests__/SILONG_CASE_095.test.js
+PASS __tests__/SILONG_CASE_066.test.js
+PASS __tests__/SILONG_CASE_015.test.js
+PASS __tests__/SILONG_CASE_104.test.js
+PASS __tests__/SILONG_CASE_083.test.js
+PASS __tests__/SILONG_CASE_057.test.js
+PASS __tests__/SILONG_CASE_090.test.js
+PASS __tests__/SILONG_CASE_068.test.js
+PASS __tests__/SILONG_CASE_076.test.js
+PASS __tests__/SILONG_CASE_056.test.js
+PASS __tests__/SILONG_CASE_063.test.js
+PASS __tests__/SILONG_CASE_051.test.js
+PASS __tests__/SILONG_CASE_091.test.js
+PASS __tests__/SILONG_CASE_062.test.js
+PASS __tests__/SILONG_CASE_096.test.js
+PASS __tests__/SILONG_CASE_086.test.js
+PASS __tests__/SILONG_CASE_058.test.js
+PASS __tests__/SILONG_CASE_098.test.js
+PASS __tests__/SILONG_CASE_061.test.js
+PASS __tests__/SILONG_CASE_088.test.js
+PASS __tests__/SILONG_CASE_102.test.js
+PASS __tests__/SILONG_CASE_047.test.js
+PASS __tests__/SILONG_CASE_103.test.js
+PASS __tests__/SILONG_CASE_065.test.js
+PASS __tests__/SILONG_CASE_078.test.js
+PASS __tests__/SILONG_CASE_097.test.js
+PASS __tests__/SILONG_CASE_089.test.js
+PASS __tests__/SILONG_CASE_054.test.js
+PASS __tests__/SILONG_CASE_080.test.js
+PASS __tests__/SILONG_CASE_087.test.js
+PASS __tests__/SILONG_CASE_100.test.js
+PASS __tests__/SILONG_CASE_077.test.js
+PASS __tests__/SILONG_CASE_003.test.js
+
+Summary of all failing tests
+FAIL __tests__/SILONG_CASE_046.test.js
+  ● CASE-046: coins are deducted, the sponsorship is recorded and the rank rises
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 1
+    Received: undefined
+
+    [0m [90m 58 |[39m   [90m// the sponsorship went through[39m
+     [90m 59 |[39m   [36mconst[39m body [33m=[39m res[33m.[39mjson[33m.[39mmock[33m.[39mcalls[[35m0[39m][[35m0[39m][33m;[39m
+    [31m[1m>[22m[39m[90m 60 |[39m   expect(body[33m.[39msaplings_sponsored)[33m.[39mtoBe([35m1[39m)[33m;[39m
+     [90m    |[39m                                   [31m[1m^[22m[39m
+     [90m 61 |[39m   expect(body[33m.[39mcoins_used)[33m.[39mtoBe([33mRATE[39m)[33m;[39m
+     [90m 62 |[39m   expect(body[33m.[39msponsorship_id)[33m.[39mtoBe([35m55[39m)[33m;[39m
+     [90m 63 |[39m[0m
+
+      at Object.toBe (__tests__/SILONG_CASE_046.test.js:60:35)
+
+FAIL __tests__/SILONG_CASE_064.test.js
+  ● CASE-064 (c): the panel is told how many funded saplings are left to claim
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 3
+    Received: 0
+
+    [0m [90m 72 |[39m   [36mawait[39m getConversionRate({}[33m,[39m res)[33m;[39m
+     [90m 73 |[39m
+    [31m[1m>[22m[39m[90m 74 |[39m   expect(res[33m.[39mjson[33m.[39mmock[33m.[39mcalls[[35m0[39m][[35m0[39m][33m.[39msaplings_available)[33m.[39mtoBe([35m3[39m)[33m;[39m
+     [90m    |[39m                                                        [31m[1m^[22m[39m
+     [90m 75 |[39m })[33m;[39m
+     [90m 76 |[39m[0m
+
+      at Object.toBe (__tests__/SILONG_CASE_064.test.js:74:56)
+
+FAIL __tests__/SILONG_CASE_093.test.js
+  ● CASE-093 (c): the very next conversion charges the new rate
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 8000
+    Received: undefined
+
+    [0m [90m 91 |[39m
+     [90m 92 |[39m   [90m// 8,000 was charged, not the 12,000 that was in force before[39m
+    [31m[1m>[22m[39m[90m 93 |[39m   expect(res[33m.[39mjson[33m.[39mmock[33m.[39mcalls[[35m0[39m][[35m0[39m][33m.[39mcoins_used)[33m.[39mtoBe([35m8000[39m)[33m;[39m
+     [90m    |[39m                                                [31m[1m^[22m[39m
+     [90m 94 |[39m
+     [90m 95 |[39m   [36mconst[39m deduct [33m=[39m conn[33m.[39mquery[33m.[39mmock[33m.[39mcalls[33m.[39mfind((c) [33m=>[39m c[[35m0[39m][33m.[39mincludes([32m'UPDATE player_wallets'[39m))[33m;[39m
+     [90m 96 |[39m   expect(deduct[[35m1[39m])[33m.[39mtoEqual([[35m8000[39m[33m,[39m [35m7[39m])[33m;[39m[0m
+
+      at Object.toBe (__tests__/SILONG_CASE_093.test.js:93:48)
+
+FAIL __tests__/SILONG_CASE_049.test.js
+  ● CASE-049: the rate reply reports nothing available when every funded sapling is claimed
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 6
+    Received: 0
+
+    [0m [90m 35 |[39m   [36mconst[39m body [33m=[39m res[33m.[39mjson[33m.[39mmock[33m.[39mcalls[[35m0[39m][[35m0[39m][33m;[39m
+     [90m 36 |[39m   expect(body[33m.[39msaplings_available)[33m.[39mtoBe([35m0[39m)[33m;[39m   [90m// the button is shown unavailable[39m
+    [31m[1m>[22m[39m[90m 37 |[39m   expect(body[33m.[39msaplings_funded)[33m.[39mtoBe([35m6[39m)[33m;[39m
+     [90m    |[39m                                [31m[1m^[22m[39m
+     [90m 38 |[39m   expect(body[33m.[39msaplings_sponsored)[33m.[39mtoBe([35m6[39m)[33m;[39m
+     [90m 39 |[39m   expect(body[33m.[39mcoins_per_sapling)[33m.[39mtoBe([35m12000[39m)[33m;[39m
+     [90m 40 |[39m })[33m;[39m[0m
+
+      at Object.toBe (__tests__/SILONG_CASE_049.test.js:37:32)
+
+  ● CASE-049 (b): the same reply reports what is available once revenue covers more
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 3
+    Received: 0
+
+    [0m [90m 48 |[39m   [36mawait[39m getConversionRate({}[33m,[39m res)[33m;[39m
+     [90m 49 |[39m
+    [31m[1m>[22m[39m[90m 50 |[39m   expect(res[33m.[39mjson[33m.[39mmock[33m.[39mcalls[[35m0[39m][[35m0[39m][33m.[39msaplings_available)[33m.[39mtoBe([35m3[39m)[33m;[39m
+     [90m    |[39m                                                        [31m[1m^[22m[39m
+     [90m 51 |[39m })[33m;[39m
+     [90m 52 |[39m
+     [90m 53 |[39m test([32m'CASE-049 (c): more sponsored than funded never reports a negative number'[39m[33m,[39m [36masync[39m () [33m=>[39m {[0m
+
+      at Object.toBe (__tests__/SILONG_CASE_049.test.js:50:56)
+
+FAIL __tests__/SILONG_CASE_048.test.js
+  ● CASE-048: sponsoring beyond the funded saplings is refused, and the remainder is stated
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 2
+    Received: 0
+
+    [0m [90m 52 |[39m   [36mconst[39m body [33m=[39m res[33m.[39mjson[33m.[39mmock[33m.[39mcalls[[35m0[39m][[35m0[39m][33m;[39m
+     [90m 53 |[39m   expect(body[33m.[39mcode)[33m.[39mtoBe([32m'FUNDING_LIMIT'[39m)[33m;[39m
+    [31m[1m>[22m[39m[90m 54 |[39m   expect(body[33m.[39msaplings_available)[33m.[39mtoBe([35m2[39m)[33m;[39m
+     [90m    |[39m                                   [31m[1m^[22m[39m
+     [90m 55 |[39m   expect(body[33m.[39mrequested)[33m.[39mtoBe([35m5[39m)[33m;[39m
+     [90m 56 |[39m   expect(body[33m.[39merror)[33m.[39mtoContain([32m'Only 2 funded saplings left'[39m)[33m;[39m
+     [90m 57 |[39m[0m
+
+      at Object.toBe (__tests__/SILONG_CASE_048.test.js:54:35)
+
+
+Test Suites: 5 failed, 73 passed, 78 total
+Tests:       6 failed, 180 passed, 186 total
+Snapshots:   0 total
+Time:        3.682 s
+Ran all test suites matching /__tests__/i.
