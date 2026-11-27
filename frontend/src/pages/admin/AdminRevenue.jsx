@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Plus, ChevronRight, ChevronDown } from 'lucide-react'
+import { Plus, ChevronRight, ChevronDown, Check } from 'lucide-react'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from 'recharts'
 import api from '../../utils/api'
 import Modal from '../../components/shared/Modal'
@@ -9,14 +9,12 @@ const fmtPHP = n => `₱${Number(n || 0).toLocaleString('en-PH', { minimumFracti
 export default function AdminRevenue() {
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
-  const [showAdd, setShowAdd] = useState(false)
   const [showAlloc, setShowAlloc] = useState(false)
   const [allocError, setAllocError] = useState('')
   // Collapsed by default. The panel's job is the verdict; the arithmetic is
   // there for whoever wants to check it, which is not every page load.
   const [showWorking, setShowWorking] = useState(false)
   const [ngos, setNgos] = useState([])
-  const [form, setForm] = useState({ source: 'advertisement', amount: '', description: '' })
   const [allocForm, setAllocForm] = useState({ ngo_id: '', amount: '', description: '', allocation_date: new Date().toISOString().split('T')[0] })
   const [saving, setSaving] = useState(false)
 
@@ -30,12 +28,12 @@ export default function AdminRevenue() {
 
   useEffect(() => { fetchAll() }, [])
 
-  const handleAddRevenue = async (e) => {
-    e.preventDefault(); setSaving(true)
-    try { await api.post('/admin/revenue', form); setShowAdd(false); fetchAll() }
-    catch (err) { alert(err.response?.data?.error || 'Failed') }
-    finally { setSaving(false) }
-  }
+  // Revenue is not entered by hand. It is written by the system itself:
+  // approving a GCash purchase records a coin_purchase, and a completed
+  // rewarded advertisement records an advertisement. The figure matters
+  // because it is the ceiling on both sponsorship and allocation, so a form
+  // that let an administrator type straight into it was a way to raise that
+  // ceiling without any money arriving.
 
   const handleAllocate = async (e) => {
     e.preventDefault(); setSaving(true); setAllocError('')
@@ -76,7 +74,18 @@ export default function AdminRevenue() {
   const availableForSaplings = c.available_for_saplings_php !== undefined
     ? Number(c.available_for_saplings_php)
     : moneyIn - operatingSlice
-  const shortfall = Number(c.committed_php || 0) - availableForSaplings
+  // What has really been spoken for is the LARGER of two figures, not the
+  // sponsorships alone: a sponsorship promises a tree and an allocation pays
+  // a partner to plant one, so they are two stages of the same peso.
+  // Subtracting both would charge every sponsorship twice; subtracting only
+  // the promises — which is what this page used to do — missed every peso
+  // handed to an NGO, so allocating funds moved nothing on the page.
+  const committed = Number(c.committed_php || 0)
+  const allocated = Number(c.allocated_php || 0)
+  const spokenFor = c.spoken_for_php !== undefined
+    ? Number(c.spoken_for_php)
+    : Math.max(committed, allocated)
+  const shortfall = spokenFor - availableForSaplings
   const covered = shortfall <= 0
 
   const hostingMonthly = Number(c.hosting_php_monthly || 0)
@@ -93,9 +102,6 @@ export default function AdminRevenue() {
           <p className="text-gray-500 mt-1">Where the money comes from, and what has been promised against it</p>
         </div>
         <div className="flex gap-3">
-          <button onClick={() => setShowAdd(true)} className="btn-secondary flex items-center gap-2">
-            <Plus size={16} /> Add Revenue
-          </button>
           <button onClick={() => setShowAlloc(true)} className="btn-primary flex items-center gap-2">
             <Plus size={16} /> Allocate Funds
           </button>
@@ -148,10 +154,10 @@ export default function AdminRevenue() {
 
             <p className="text-gray-600 mt-2">
               {fmtPHP(availableForSaplings)} available for saplings,{' '}
-              {fmtPHP(c.committed_php)} promised
-              {c.saplings_sponsored
-                ? ` (${Number(c.saplings_sponsored).toLocaleString()} saplings)`
-                : ''}.
+              {fmtPHP(spokenFor)} spoken for
+              {allocated >= committed
+                ? ` (${fmtPHP(allocated)} paid to partner NGOs)`
+                : ` (${Number(c.saplings_sponsored || 0).toLocaleString()} saplings promised to players)`}.
               {hostingMonthly > 0 && monthsCovered !== null && monthsCovered !== undefined && (
                 hostingThin
                   ? ` The server is only paid for ${Number(monthsCovered).toFixed(1)} of a month ahead.`
@@ -215,15 +221,43 @@ export default function AdminRevenue() {
                     </dd>
                   </div>
 
+                  {/* Both obligations are shown, then the larger one is the
+                      figure actually subtracted — otherwise the arithmetic
+                      below looks as though a line has been ignored. */}
                   <div className="flex justify-between gap-6 py-2">
-                    <dt className="text-gray-600">
-                      Less promised to players
+                    <dt className="text-gray-500">
+                      Promised to players
                       <span className="block text-xs text-gray-400">
                         {(c.saplings_sponsored || 0).toLocaleString()} saplings sponsored in game
                       </span>
                     </dt>
+                    <dd className={`whitespace-nowrap ${committed >= allocated ? 'font-semibold text-gray-900' : 'text-gray-400'}`}>
+                      {fmtPHP(committed)}
+                    </dd>
+                  </div>
+
+                  <div className="flex justify-between gap-6 py-2">
+                    <dt className="text-gray-500">
+                      Paid to partner NGOs
+                      <span className="block text-xs text-gray-400">
+                        Allocated from the Allocate Funds button
+                      </span>
+                    </dt>
+                    <dd className={`whitespace-nowrap ${allocated > committed ? 'font-semibold text-gray-900' : 'text-gray-400'}`}>
+                      {fmtPHP(allocated)}
+                    </dd>
+                  </div>
+
+                  <div className="flex justify-between gap-6 py-2">
+                    <dt className="text-gray-600">
+                      Less spoken for
+                      <span className="block text-xs text-gray-400">
+                        The larger of the two above — a sponsorship and the
+                        allocation that pays for it are the same peso
+                      </span>
+                    </dt>
                     <dd className="font-semibold text-gray-900 whitespace-nowrap">
-                      −{fmtPHP(c.committed_php)}
+                      −{fmtPHP(spokenFor)}
                     </dd>
                   </div>
 
@@ -283,7 +317,7 @@ export default function AdminRevenue() {
                 <table className="w-full">
                   <thead className="border-b border-gray-100">
                     <tr>
-                      {['NGO', 'Amount', 'Date', 'Description'].map(h => <th key={h} className="table-header">{h}</th>)}
+                      {['NGO', 'Amount', 'Date', 'Description', 'Status'].map(h => <th key={h} className="table-header">{h}</th>)}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-50">
@@ -293,6 +327,25 @@ export default function AdminRevenue() {
                         <td className="table-cell font-semibold text-forest-700">{fmtPHP(a.amount)}</td>
                         <td className="table-cell text-sm">{new Date(a.allocation_date).toLocaleDateString('en-PH')}</td>
                         <td className="table-cell text-sm text-gray-500">{a.description || '—'}</td>
+                        {/* Whether the partner has seen the project. Until they
+                            acknowledge it, nobody can say the allocation was
+                            actually received by anyone. */}
+                        <td className="table-cell text-sm">
+                          {a.acknowledged_at ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                              <Check size={12} /> Acknowledged
+                            </span>
+                          ) : (
+                            <span className="inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
+                              Awaiting NGO
+                            </span>
+                          )}
+                          {a.acknowledged_at && (
+                            <span className="block text-xs text-gray-400 mt-1">
+                              {new Date(a.acknowledged_at).toLocaleDateString('en-PH')}
+                            </span>
+                          )}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -301,33 +354,6 @@ export default function AdminRevenue() {
             )}
           </div>
         </>
-      )}
-
-      {showAdd && (
-        <Modal title="Add Revenue Record" onClose={() => setShowAdd(false)}>
-          <form onSubmit={handleAddRevenue} className="space-y-4">
-            <div>
-              <label className="label">Source</label>
-              <select className="input" value={form.source} onChange={e => setForm({ ...form, source: e.target.value })}>
-                <option value="advertisement">Advertisement</option>
-                <option value="coin_purchase">Coin Purchase</option>
-              </select>
-            </div>
-            <div>
-              <label className="label">Amount (₱)</label>
-              <input type="number" step="0.01" className="input" required min="0.01"
-                value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} />
-            </div>
-            <div>
-              <label className="label">Description</label>
-              <input className="input" value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} />
-            </div>
-            <div className="flex gap-3">
-              <button type="submit" disabled={saving} className="btn-primary flex-1">{saving ? 'Saving...' : 'Add Revenue'}</button>
-              <button type="button" onClick={() => setShowAdd(false)} className="btn-secondary flex-1">Cancel</button>
-            </div>
-          </form>
-        </Modal>
       )}
 
       {showAlloc && (

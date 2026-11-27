@@ -22,7 +22,10 @@ router.patch('/reports/:id/verify', admin.verifyReport);
 
 // Revenue
 router.get('/revenue', admin.getRevenue);
-router.post('/revenue', admin.addRevenue);
+// POST /revenue removed: revenue is written by the system when a GCash
+// purchase is approved or a rewarded advertisement completes. A hand-entry
+// endpoint here would raise the sponsorship and allocation ceilings without
+// any money arriving.
 router.post('/allocations', admin.createAllocation);
 
 // Audit logs

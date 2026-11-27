@@ -381,38 +381,18 @@ const getRevenue = async (req, res) => {
   }
 };
 
-const addRevenue = async (req, res) => {
-  try {
-    const { source, amount, description } = req.body;
-
-    // 'sponsorship' is in the column's enum but must never be written.
-    // Sponsorships spend coins that were already recorded as a
-    // coin_purchase, so booking them again would count the same pesos
-    // twice and overstate how much money the project has actually taken in.
-    if (source === 'sponsorship') {
-      return res.status(400).json({
-        error: 'Sponsorships are not revenue — the coins behind them were already recorded as a coin purchase. Record the money, not the spend.'
-      });
-    }
-    // Two sources, and they are the only two. 'donation' was removed with
-    // the donations feature: leaving it accepted here would let revenue be
-    // booked against a source nothing produces and no page explains, which
-    // is worse than not having it at all.
-    if (!['advertisement', 'coin_purchase'].includes(source)) {
-      return res.status(400).json({ error: 'Source must be advertisement or coin_purchase' });
-    }
-    if (!(Number(amount) > 0)) {
-      return res.status(400).json({ error: 'Amount must be greater than zero' });
-    }
-    await db.query(
-      'INSERT INTO revenue_records (source, amount, description) VALUES (?, ?, ?)',
-      [source, amount, description]
-    );
-    res.status(201).json({ message: 'Revenue recorded' });
-  } catch (err) {
-    res.status(500).json({ error: 'Failed to add revenue' });
-  }
-};
+// addRevenue removed. Revenue is written by the system, in two places and
+// only two: verifyPayment inserts a coin_purchase record when a GCash
+// payment is approved, and revenueService.recordAdRevenue inserts an
+// advertisement record when a rewarded view completes. Both are tied to
+// something that actually happened.
+//
+// The hand-entry endpoint that stood here was not merely redundant. The
+// recorded revenue is what limits sponsorship and allocation: a player may
+// only sponsor a sapling the platform can pay for, and unallocatedFunds
+// below derives what an administrator may hand to an NGO from the same
+// figure. Typing an amount in here raised both ceilings without any money
+// arriving.
 
 /**
  * How much money is still free to hand to an NGO.
@@ -526,6 +506,6 @@ module.exports = {
   getDashboardStats, getPayments, verifyPayment,
   createNGO, getNGOs, updateNGO, toggleNGOStatus,
   getReports, verifyReport,
-  getRevenue, addRevenue, createAllocation,
+  getRevenue, createAllocation,
   getAuditLogs
 };
