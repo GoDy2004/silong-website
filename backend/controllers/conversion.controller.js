@@ -121,13 +121,25 @@ const getPlayerConversionProgress = async (req, res) => {
   }
 };
 
-// Sponsor saplings via conversion (game-triggered)
+// Sponsor saplings via conversion (game-triggered).
+//
+// The player now chooses WHICH reforestation project the saplings go to.
+// project_id is required: the game shows the admin-created projects when
+// Sponsor Sapling is pressed, and a sponsorship that names no project would
+// be a tree with no place to be planted.
 const convertCoinsToSaplings = async (req, res) => {
   try {
-    const { sapling_count } = req.body;
+    const sapling_count = parseInt(req.body.sapling_count, 10);
+    const project_id = parseInt(req.body.project_id, 10);
     const player_id = req.gamePlayer.player_id;
-    if (!sapling_count || sapling_count < 1) {
+    if (!Number.isInteger(sapling_count) || sapling_count < 1) {
       return res.status(400).json({ error: 'sapling_count must be at least 1' });
+    }
+    if (!Number.isInteger(project_id)) {
+      return res.status(400).json({
+        error: 'Choose a reforestation project to support.',
+        code: 'PROJECT_REQUIRED'
+      });
     }
 
     const [[setting]] = await db.query(
@@ -135,17 +147,6 @@ const convertCoinsToSaplings = async (req, res) => {
     );
     const rate = setting?.coins_per_sapling || 12000;
     const totalCost = rate * sapling_count;
-
-    const [[wallet]] = await db.query(
-      'SELECT coin_balance FROM player_wallets WHERE player_id = ?', [player_id]
-    );
-    if (!wallet || wallet.coin_balance < totalCost) {
-      return res.status(400).json({
-        error: 'Insufficient coins',
-        required: totalCost,
-        current: wallet?.coin_balance || 0
-      });
-    }
 
     // FUNDING GATE.
     //
@@ -165,8 +166,54 @@ const convertCoinsToSaplings = async (req, res) => {
     }
 
     const conn = await db.getConnection();
+    let project;
+    let projectFilled = false;
+    let sponsorId;
     try {
       await conn.beginTransaction();
+
+      // Lock the project row, so two players sponsoring the last sapling at
+      // the same moment cannot both get it.
+      const [[proj]] = await conn.query(
+        'SELECT * FROM reforestation_projects WHERE project_id = ? FOR UPDATE', [project_id]
+      );
+      if (!proj || proj.status !== 'active' ||
+          (proj.end_date && new Date(proj.end_date) < new Date(new Date().toDateString()))) {
+        await conn.rollback();
+        return res.status(409).json({
+          error: 'That project is no longer accepting sponsorships. Please choose another one.',
+          code: 'PROJECT_UNAVAILABLE'
+        });
+      }
+      const [[{ sponsored }]] = await conn.query(
+        'SELECT COALESCE(SUM(tree_quantity), 0) AS sponsored FROM sponsorships WHERE project_id = ?',
+        [project_id]
+      );
+      const projectRemaining = proj.target_saplings - Number(sponsored);
+      if (sapling_count > projectRemaining) {
+        await conn.rollback();
+        return res.status(409).json({
+          error: projectRemaining <= 0
+            ? 'That project just reached its goal. Please choose another one.'
+            : `That project only needs ${projectRemaining} more sapling${projectRemaining === 1 ? '' : 's'}.`,
+          code: 'PROJECT_FULL',
+          project_remaining: Math.max(0, projectRemaining)
+        });
+      }
+      project = proj;
+
+      // Lock the wallet too: the balance is checked and spent in one step.
+      const [[wallet]] = await conn.query(
+        'SELECT coin_balance FROM player_wallets WHERE player_id = ? FOR UPDATE', [player_id]
+      );
+      if (!wallet || wallet.coin_balance < totalCost) {
+        await conn.rollback();
+        return res.status(400).json({
+          error: 'Insufficient coins',
+          required: totalCost,
+          current: wallet?.coin_balance || 0
+        });
+      }
 
       // Deduct coins
       await conn.query(
@@ -177,7 +224,7 @@ const convertCoinsToSaplings = async (req, res) => {
       // Log transaction
       await conn.query(
         'INSERT INTO wallet_transactions (player_id, transaction_type, amount, description) VALUES (?, "debit", ?, ?)',
-        [player_id, totalCost, `Converted ${totalCost} coins → ${sapling_count} sapling(s)`]
+        [player_id, totalCost, `Sponsored ${sapling_count} sapling(s) for "${proj.title}"`]
       );
 
       // Log conversion
@@ -186,11 +233,20 @@ const convertCoinsToSaplings = async (req, res) => {
         [player_id, totalCost, sapling_count, rate]
       );
 
-      // Create sponsorship record
+      // Create sponsorship record, tied to the project and its NGO
       const [sponsor] = await conn.query(
-        'INSERT INTO sponsorships (player_id, tree_quantity, coins_spent) VALUES (?, ?, ?)',
-        [player_id, sapling_count, totalCost]
+        'INSERT INTO sponsorships (player_id, tree_quantity, coins_spent, ngo_id, project_id) VALUES (?, ?, ?, ?, ?)',
+        [player_id, sapling_count, totalCost, proj.ngo_id || null, project_id]
       );
+      sponsorId = sponsor.insertId;
+
+      // The last sapling closes the project to further sponsorship.
+      if (sapling_count >= projectRemaining) {
+        await conn.query(
+          "UPDATE reforestation_projects SET status = 'completed' WHERE project_id = ?", [project_id]
+        );
+        projectFilled = true;
+      }
 
       // Update player statistics
       await conn.query(`
@@ -212,38 +268,41 @@ const convertCoinsToSaplings = async (req, res) => {
       `, [player_id, sapling_count, totalCost, sapling_count, totalCost]);
 
       await conn.commit();
-
-      // Post-commit: achievements, tasks, notifications, rank update
-      const [[totalSponsored]] = await db.query(
-        'SELECT COALESCE(SUM(tree_quantity), 0) as total FROM sponsorships WHERE player_id = ?', [player_id]
-      );
-      const [[totalCoins]] = await db.query(
-        'SELECT COALESCE(SUM(coins_spent), 0) as total FROM sponsorships WHERE player_id = ?', [player_id]
-      );
-
-      await notifService.checkAchievements(player_id, 'sponsor_saplings', parseInt(totalSponsored.total));
-      await notifService.checkAchievements(player_id, 'sponsor_coins', parseInt(totalCoins.total));
-      await notifService.updateWeeklyTaskProgress(player_id, 'sponsor_sapling', sapling_count);
-      await notifService.updatePlayerRank(player_id);
-      await notifService.create(
-        player_id, 'sponsorship_completed',
-        `You sponsored ${sapling_count} real sapling(s)!`,
-        `${totalCost.toLocaleString()} coins converted. Your saplings will be planted by our NGO partners.`,
-        sponsor.insertId, 'sponsorship'
-      );
-
-      res.json({
-        message: 'Conversion successful!',
-        saplings_sponsored: sapling_count,
-        coins_used: totalCost,
-        sponsorship_id: sponsor.insertId
-      });
     } catch (e) {
       await conn.rollback();
       throw e;
     } finally {
       conn.release();
     }
+
+    // Post-commit: achievements, tasks, notifications, rank update
+    const [[totalSponsored]] = await db.query(
+      'SELECT COALESCE(SUM(tree_quantity), 0) as total FROM sponsorships WHERE player_id = ?', [player_id]
+    );
+    const [[totalCoins]] = await db.query(
+      'SELECT COALESCE(SUM(coins_spent), 0) as total FROM sponsorships WHERE player_id = ?', [player_id]
+    );
+
+    await notifService.checkAchievements(player_id, 'sponsor_saplings', parseInt(totalSponsored.total));
+    await notifService.checkAchievements(player_id, 'sponsor_coins', parseInt(totalCoins.total));
+    await notifService.updateWeeklyTaskProgress(player_id, 'sponsor_sapling', sapling_count);
+    await notifService.updatePlayerRank(player_id);
+    await notifService.create(
+      player_id, 'sponsorship_completed',
+      `You sponsored ${sapling_count} real sapling(s)!`,
+      `${totalCost.toLocaleString()} coins went to "${project.title}". Your saplings will be planted by our NGO partners.`,
+      sponsorId, 'sponsorship'
+    );
+
+    res.json({
+      message: 'Conversion successful!',
+      saplings_sponsored: sapling_count,
+      coins_used: totalCost,
+      sponsorship_id: sponsorId,
+      project_id,
+      project_title: project.title,
+      project_completed: projectFilled
+    });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Conversion failed' });

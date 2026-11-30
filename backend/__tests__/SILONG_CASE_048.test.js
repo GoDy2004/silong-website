@@ -44,11 +44,10 @@ test('CASE-048: sponsoring beyond the funded saplings is refused, and the remain
 
   db.query
     .mockResolvedValueOnce([[{ coins_per_sapling: RATE }]])
-    .mockResolvedValueOnce([[{ coin_balance: 60000 }]])        // enough for 5
     .mockResolvedValueOnce([[{ revenue: 300, allocated: 0, sponsored: 8,
         operating_percent: 10, sapling_cost: 25 }]]);
 
-  const req = { body: { sapling_count: 5 }, gamePlayer: { player_id: 7 } };
+  const req = { body: { sapling_count: 5, project_id: 3 }, gamePlayer: { player_id: 7 } };
   const res = mockRes();
 
   await convertCoinsToSaplings(req, res);
@@ -70,13 +69,12 @@ test('CASE-048 (b): when nothing is funded at all the player is told so', async 
 
   db.query
     .mockResolvedValueOnce([[{ coins_per_sapling: RATE }]])
-    .mockResolvedValueOnce([[{ coin_balance: 60000 }]])
     .mockResolvedValueOnce([[{ revenue: 240, allocated: 0, sponsored: 8,
         operating_percent: 10, sapling_cost: 25 }]]);
 
   const res = mockRes();
   await convertCoinsToSaplings(
-    { body: { sapling_count: 1 }, gamePlayer: { player_id: 7 } },
+    { body: { sapling_count: 1, project_id: 3 }, gamePlayer: { player_id: 7 } },
     res
   );
 

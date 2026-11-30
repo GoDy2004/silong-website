@@ -8,6 +8,11 @@ const path = require('path');
 
 const app = express();
 
+// Railway (and Vercel's rewrite) sit in front of the app. Without this every
+// request appears to come from the proxy, so the per-IP rate limits would
+// lump all players together and audit logs would record the proxy's IP.
+app.set('trust proxy', 1);
+
 // Security middleware
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 

@@ -12,7 +12,7 @@ const {
   getPurchaseStatus,
 } = require('../controllers/game.controller');
 
-jest.mock('../config/database', () => ({ query: jest.fn() }));
+jest.mock('../config/database', () => ({ query: jest.fn(), getConnection: jest.fn() }));
 
 function mockRes() {
   const res = {};
@@ -28,11 +28,19 @@ beforeEach(() => {
 test('CASE-074: the request is recorded against the player and awaits verification', async () => {
   db.query
     .mockResolvedValueOnce([[{ package_id: 2, coin_amount: 5000, is_active: 1 }]])  // package
-    .mockResolvedValueOnce([[]])                                                    // reference unused
-    .mockResolvedValueOnce([{ insertId: 31 }]);                                     // INSERT request
+    .mockResolvedValueOnce([[{ receipt_id: 12, player_id: 7, ocr_reference: '1234567890123', purchase_id: null }]])  // uploaded receipt
+    .mockResolvedValueOnce([[]]);                                                   // reference unused
+
+  // The request and the receipt link are written in one transaction.
+  const conn = {
+    beginTransaction: jest.fn(), commit: jest.fn(), rollback: jest.fn(), release: jest.fn(),
+    query: jest.fn(async (sql) => sql.includes('INSERT INTO coin_purchase_requests')
+      ? [{ insertId: 31 }] : [{ affectedRows: 1 }]),
+  };
+  db.getConnection.mockResolvedValue(conn);
 
   const req = {
-    body: { package_id: 2, amount_paid: 50, gcash_reference_number: '1234567890123' },
+    body: { package_id: 2, amount_paid: 50, gcash_reference_number: '1234567890123', receipt_id: 12 },
     gamePlayer: { player_id: 7 },
   };
   const res = mockRes();
@@ -48,8 +56,10 @@ test('CASE-074: the request is recorded against the player and awaits verificati
   );
 
   // recorded against this player, with the reference number as entered
-  const insert = db.query.mock.calls.find((c) => c[0].includes('INSERT INTO coin_purchase_requests'));
-  expect(insert[1]).toEqual([7, 2, 50, '1234567890123']);
+  // ...pointing at the uploaded receipt; 0 = the player kept the OCR reference
+  const insert = conn.query.mock.calls.find((c) => c[0].includes('INSERT INTO coin_purchase_requests'));
+  expect(insert[1]).toEqual([7, 2, 50, '1234567890123', 12, 0]);
+  expect(conn.commit).toHaveBeenCalled();
 });
 
 test('CASE-074 (b): the request then appears in that player\'s own purchase history', async () => {
@@ -81,5 +91,16 @@ test('CASE-074 (c): a request missing the reference number is refused', async ()
   );
 
   expect(res.status).toHaveBeenCalledWith(400);
+  expect(db.query).not.toHaveBeenCalled();
+});
+
+test('CASE-074 (d): a request without an uploaded GCash receipt is refused', async () => {
+  const res = mockRes();
+  await submitPurchase(
+    { body: { package_id: 2, amount_paid: 50, gcash_reference_number: '1234567890123' }, gamePlayer: { player_id: 7 } },
+    res
+  );
+  expect(res.status).toHaveBeenCalledWith(400);
+  expect(res.json.mock.calls[0][0].code).toBe('RECEIPT_REQUIRED');
   expect(db.query).not.toHaveBeenCalled();
 });

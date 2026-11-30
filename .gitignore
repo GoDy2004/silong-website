@@ -29,3 +29,8 @@ npm-debug.log*
 Thumbs.db
 .vscode/
 .idea/
+
+# GCash receipts uploaded by players (names, phone numbers)
+**/private_uploads/
+# Project photos uploaded through the admin portal
+**/uploads/projects/

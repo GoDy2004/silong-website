@@ -2,7 +2,7 @@ import { Outlet, NavLink, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, CreditCard, Building2,
   FileText, BarChart3, ScrollText, LogOut, Menu, X,
-  Megaphone, ListChecks, Trophy, Award, Sprout, MonitorPlay
+  Megaphone, ListChecks, Trophy, Award, Sprout, MonitorPlay, TreePine
 } from 'lucide-react'
 import Logo from '../shared/Logo'
 import { useState } from 'react'
@@ -11,6 +11,7 @@ import { useAuth } from '../../context/AuthContext'
 const navItems = [
   { to: '/admin', icon: <LayoutDashboard size={18} />, label: 'Dashboard', end: true },
   { to: '/admin/payments', icon: <CreditCard size={18} />, label: 'Payments' },
+  { to: '/admin/projects', icon: <TreePine size={18} />, label: 'Projects' },
   { to: '/admin/ngos', icon: <Building2 size={18} />, label: 'NGO Partners' },
   { to: '/admin/reports', icon: <FileText size={18} />, label: 'Reports' },
   { to: '/admin/revenue', icon: <BarChart3 size={18} />, label: 'Revenue' },

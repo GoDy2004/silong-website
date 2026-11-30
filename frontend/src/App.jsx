@@ -17,6 +17,7 @@ import LoginPage from './pages/LoginPage'
 import AdminLayout from './components/admin/AdminLayout'
 import AdminDashboard from './pages/admin/AdminDashboard'
 import AdminPayments from './pages/admin/AdminPayments'
+import AdminProjects from './pages/admin/AdminProjects'
 import AdminNGOs from './pages/admin/AdminNGOs'
 import AdminReports from './pages/admin/AdminReports'
 import AdminRevenue from './pages/admin/AdminRevenue'
@@ -68,6 +69,7 @@ export default function App() {
           }>
             <Route index element={<AdminDashboard />} />
             <Route path="payments" element={<AdminPayments />} />
+            <Route path="projects" element={<AdminProjects />} />
             <Route path="ngos" element={<AdminNGOs />} />
             <Route path="reports" element={<AdminReports />} />
             <Route path="revenue" element={<AdminRevenue />} />

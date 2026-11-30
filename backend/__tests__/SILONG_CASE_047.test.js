@@ -21,6 +21,23 @@ jest.mock('../services/notification.service', () => ({
   create: jest.fn(),
 }));
 
+// The sponsorship now runs inside one transaction that locks the chosen
+// project and the wallet. This connection answers each statement by what
+// it is, so the test does not depend on statement order.
+function fakeConn({ balance, projectRemaining = 100, project = { project_id: 3, title: 'Mangrove Restoration', status: 'active', target_saplings: 100, ngo_id: 4, end_date: null } } = {}) {
+  const conn = {
+    beginTransaction: jest.fn(), commit: jest.fn(), rollback: jest.fn(), release: jest.fn(),
+    query: jest.fn(async (sql) => {
+      if (sql.includes('FROM reforestation_projects')) return [[project]];
+      if (sql.includes('SUM(tree_quantity)') && sql.includes('project_id')) return [[{ sponsored: project.target_saplings - projectRemaining }]];
+      if (sql.includes('FROM player_wallets')) return [[{ coin_balance: balance }]];
+      return [{ insertId: 55, affectedRows: 1 }];
+    }),
+  };
+  db.getConnection.mockResolvedValue(conn);
+  return conn;
+}
+
 function mockRes() {
   const res = {};
   res.status = jest.fn().mockReturnValue(res);
@@ -33,9 +50,11 @@ test('CASE-047: a player short of coins is refused and nothing is deducted', asy
 
   db.query
     .mockResolvedValueOnce([[{ coins_per_sapling: RATE }]])
-    .mockResolvedValueOnce([[{ coin_balance: 8500 }]]);   // 3,500 short
+    .mockResolvedValueOnce([[{ revenue: 300, allocated: 0, sponsored: 0,
+        operating_percent: 10, sapling_cost: 25 }]]);       // funding is not the issue
+  const conn = fakeConn({ balance: 8500 });                // 3,500 short
 
-  const req = { body: { sapling_count: 1 }, gamePlayer: { player_id: 7 } };
+  const req = { body: { sapling_count: 1, project_id: 3 }, gamePlayer: { player_id: 7 } };
   const res = mockRes();
 
   await convertCoinsToSaplings(req, res);
@@ -50,5 +69,9 @@ test('CASE-047: a player short of coins is refused and nothing is deducted', asy
   expect(body.required - body.current).toBe(3500);
 
   // no transaction was ever opened, so no coins could be deducted
-  expect(db.getConnection).not.toHaveBeenCalled();
+  // The balance is read under a row lock inside the transaction, and the
+  // transaction is rolled back: no coins are deducted.
+  expect(conn.rollback).toHaveBeenCalled();
+  expect(conn.commit).not.toHaveBeenCalled();
+  expect(conn.query.mock.calls.some((c) => c[0].includes('UPDATE player_wallets'))).toBe(false);
 });

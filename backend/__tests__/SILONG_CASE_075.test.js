@@ -25,10 +25,11 @@ beforeEach(() => {
 test('CASE-075: a reference number already on file is refused and nothing is recorded', async () => {
   db.query
     .mockResolvedValueOnce([[{ package_id: 2, coin_amount: 5000, is_active: 1 }]])
+    .mockResolvedValueOnce([[{ receipt_id: 12, player_id: 9, ocr_reference: '1234567890123', purchase_id: null }]])  // uploaded receipt
     .mockResolvedValueOnce([[{ purchase_id: 31 }]]);   // the reference is already used
 
   const req = {
-    body: { package_id: 2, amount_paid: 50, gcash_reference_number: '1234567890123' },
+    body: { package_id: 2, amount_paid: 50, gcash_reference_number: '1234567890123', receipt_id: 12 },
     gamePlayer: { player_id: 9 },
   };
   const res = mockRes();
@@ -48,12 +49,13 @@ test('CASE-075: a reference number already on file is refused and nothing is rec
 test('CASE-075 (b): the check is on the reference number itself, whoever submits it', async () => {
   db.query
     .mockResolvedValueOnce([[{ package_id: 2, coin_amount: 5000, is_active: 1 }]])
+    .mockResolvedValueOnce([[{ receipt_id: 12, player_id: 44, ocr_reference: '1234567890123', purchase_id: null }]])  // uploaded receipt
     .mockResolvedValueOnce([[{ purchase_id: 31 }]]);
 
   const res = mockRes();
   await submitPurchase(
     {
-      body: { package_id: 2, amount_paid: 50, gcash_reference_number: '1234567890123' },
+      body: { package_id: 2, amount_paid: 50, gcash_reference_number: '1234567890123', receipt_id: 12 },
       gamePlayer: { player_id: 44 },   // a different player entirely
     },
     res

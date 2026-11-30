@@ -22,6 +22,23 @@ jest.mock('../services/notification.service', () => ({
   create: jest.fn(),
 }));
 
+// The sponsorship now runs inside one transaction that locks the chosen
+// project and the wallet. This connection answers each statement by what
+// it is, so the test does not depend on statement order.
+function fakeConn({ balance, projectRemaining = 100, project = { project_id: 3, title: 'Mangrove Restoration', status: 'active', target_saplings: 100, ngo_id: 4, end_date: null } } = {}) {
+  const conn = {
+    beginTransaction: jest.fn(), commit: jest.fn(), rollback: jest.fn(), release: jest.fn(),
+    query: jest.fn(async (sql) => {
+      if (sql.includes('FROM reforestation_projects')) return [[project]];
+      if (sql.includes('SUM(tree_quantity)') && sql.includes('project_id')) return [[{ sponsored: project.target_saplings - projectRemaining }]];
+      if (sql.includes('FROM player_wallets')) return [[{ coin_balance: balance }]];
+      return [{ insertId: 55, affectedRows: 1 }];
+    }),
+  };
+  db.getConnection.mockResolvedValue(conn);
+  return conn;
+}
+
 function mockRes() {
   const res = {};
   res.status = jest.fn().mockReturnValue(res);
@@ -75,15 +92,10 @@ test('CASE-093 (b): earlier rates are kept and shown in the history', async () =
 });
 
 test('CASE-093 (c): the very next conversion charges the new rate', async () => {
-  const conn = {
-    query: jest.fn().mockResolvedValue([{ insertId: 60 }]),
-    beginTransaction: jest.fn(), commit: jest.fn(), rollback: jest.fn(), release: jest.fn(),
-  };
-  db.getConnection.mockResolvedValue(conn);
+  const conn = fakeConn({ balance: 10000 });
 
   db.query
     .mockResolvedValueOnce([[{ coins_per_sapling: 8000 }]])    // the new rate
-    .mockResolvedValueOnce([[{ coin_balance: 10000 }]])
     .mockResolvedValueOnce([[{ revenue: 300, allocated: 0, sponsored: 0,
         operating_percent: 10, sapling_cost: 25 }]])
     .mockResolvedValueOnce([[{ total: 1 }]])
@@ -91,7 +103,7 @@ test('CASE-093 (c): the very next conversion charges the new rate', async () => 
 
   const res = mockRes();
   await convertCoinsToSaplings(
-    { body: { sapling_count: 1 }, gamePlayer: { player_id: 7 } },
+    { body: { sapling_count: 1, project_id: 3 }, gamePlayer: { player_id: 7 } },
     res
   );
 

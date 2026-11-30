@@ -45,10 +45,13 @@ const getPayments = async (req, res) => {
     if (status) { where = 'WHERE r.status = ?'; params.push(status); }
 
     const [payments] = await db.query(`
-      SELECT r.*, p.package_name, p.coin_amount, gp.game_user_id, gp.username as player_name
+      SELECT r.*, p.package_name, p.coin_amount, p.price AS package_price,
+             gp.game_user_id, gp.username as player_name,
+             gr.ocr_reference, gr.ocr_amount, gr.ocr_confidence
       FROM coin_purchase_requests r
       JOIN coin_packages p ON r.package_id = p.package_id
       JOIN game_players gp ON r.player_id = gp.player_id
+      LEFT JOIN gcash_receipts gr ON gr.receipt_id = r.receipt_id
       ${where}
       ORDER BY r.submitted_at DESC
       LIMIT ? OFFSET ?

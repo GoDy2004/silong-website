@@ -235,32 +235,84 @@ const getPurchaseStatus = async (req, res) => {
   }
 };
 
-// Submit coin purchase from game
+// Submit coin purchase from game.
+//
+// The player must first upload their GCash receipt (POST /receipts/scan),
+// which OCR reads to fill in the reference number. The purchase then points
+// at that receipt, so the admin sees the real screenshot when verifying.
+// The player may still correct a misread reference; reference_edited
+// records that so the admin knows to look closely.
 const submitPurchase = async (req, res) => {
   try {
-    const { package_id, amount_paid, gcash_reference_number } = req.body;
-    if (!package_id || !amount_paid || !gcash_reference_number) {
+    const pid = req.gamePlayer.player_id;
+    const { package_id, amount_paid, receipt_id } = req.body;
+    const reference = String(req.body.gcash_reference_number || '').replace(/\D/g, '');
+
+    if (!package_id || !amount_paid || !reference) {
       return res.status(400).json({ error: 'package_id, amount_paid, and gcash_reference_number are required' });
+    }
+    if (!receipt_id) {
+      return res.status(400).json({
+        error: 'Upload a screenshot of your GCash receipt first.',
+        code: 'RECEIPT_REQUIRED'
+      });
+    }
+    if (reference.length < 10 || reference.length > 20) {
+      return res.status(400).json({ error: 'A GCash reference number is 13 digits. Please check it.' });
     }
 
     const [pkgs] = await db.query('SELECT * FROM coin_packages WHERE package_id = ? AND is_active = 1', [package_id]);
     if (!pkgs.length) return res.status(404).json({ error: 'Package not found' });
 
-    // Check for duplicate reference number
+    const [[receipt]] = await db.query(
+      'SELECT * FROM gcash_receipts WHERE receipt_id = ? AND player_id = ?', [receipt_id, pid]
+    );
+    if (!receipt) return res.status(404).json({ error: 'Receipt not found. Please upload it again.' });
+    if (receipt.purchase_id) {
+      return res.status(409).json({ error: 'This receipt has already been used for a purchase.', code: 'RECEIPT_ALREADY_USED' });
+    }
+
+    // Check for duplicate reference number (ignoring spaces older rows may hold)
     const [dupes] = await db.query(
-      'SELECT purchase_id FROM coin_purchase_requests WHERE gcash_reference_number = ?',
-      [gcash_reference_number]
+      `SELECT purchase_id FROM coin_purchase_requests
+       WHERE REPLACE(REPLACE(gcash_reference_number, ' ', ''), '-', '') = ?`,
+      [reference]
     );
     if (dupes.length) return res.status(409).json({ error: 'Reference number already used' });
 
-    const [result] = await db.query(
-      'INSERT INTO coin_purchase_requests (player_id, package_id, amount_paid, gcash_reference_number) VALUES (?, ?, ?, ?)',
-      [req.gamePlayer.player_id, package_id, amount_paid, gcash_reference_number]
-    );
+    const edited = receipt.ocr_reference ? (receipt.ocr_reference !== reference ? 1 : 0) : 1;
+
+    const conn = await db.getConnection();
+    let purchaseId;
+    try {
+      await conn.beginTransaction();
+      const [result] = await conn.query(
+        `INSERT INTO coin_purchase_requests
+           (player_id, package_id, amount_paid, gcash_reference_number, receipt_id, reference_edited)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [pid, package_id, amount_paid, reference, receipt.receipt_id, edited]
+      );
+      purchaseId = result.insertId;
+      // Guarded so a double-tap cannot attach one receipt to two purchases.
+      const [link] = await conn.query(
+        'UPDATE gcash_receipts SET purchase_id = ? WHERE receipt_id = ? AND purchase_id IS NULL',
+        [purchaseId, receipt.receipt_id]
+      );
+      if (link.affectedRows !== 1) {
+        await conn.rollback();
+        return res.status(409).json({ error: 'This receipt has already been used for a purchase.', code: 'RECEIPT_ALREADY_USED' });
+      }
+      await conn.commit();
+    } catch (e) {
+      await conn.rollback();
+      throw e;
+    } finally {
+      conn.release();
+    }
 
     res.status(201).json({
       message: 'Purchase request submitted. Awaiting admin verification.',
-      purchase_id: result.insertId
+      purchase_id: purchaseId
     });
   } catch (err) {
     console.error(err);
@@ -286,9 +338,10 @@ const spendCoins = async (req, res) => {
 const getSponsorships = async (req, res) => {
   try {
     const [sponsorships] = await db.query(`
-      SELECT s.*, n.ngo_name
+      SELECT s.*, n.ngo_name, rp.title AS project_title
       FROM sponsorships s
       LEFT JOIN ngos n ON s.ngo_id = n.ngo_id
+      LEFT JOIN reforestation_projects rp ON rp.project_id = s.project_id
       WHERE s.player_id = ?
       ORDER BY s.created_at DESC
     `, [req.gamePlayer.player_id]);

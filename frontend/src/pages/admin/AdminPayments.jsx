@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Search, Check, X, Eye } from 'lucide-react'
+import { Search, Check, X, Eye, AlertTriangle, ShieldCheck, Receipt } from 'lucide-react'
 import api from '../../utils/api'
 import Badge from '../../components/shared/Badge'
 import Modal from '../../components/shared/Modal'
@@ -7,6 +7,18 @@ import Pagination from '../../components/shared/Pagination'
 
 const fmtPHP = n => `₱${Number(n || 0).toLocaleString('en-PH', { minimumFractionDigits: 2 })}`
 const fmtDate = d => d ? new Date(d).toLocaleString('en-PH') : '—'
+const digits = s => String(s || '').replace(/\D/g, '')
+
+// Things an admin should look at before approving.
+const checks = (p) => {
+  const flags = []
+  if (!p.receipt_id) return { flags }
+  if (!p.ocr_reference) flags.push('OCR could not read a reference from the receipt — compare it by eye')
+  else if (digits(p.ocr_reference) !== digits(p.gcash_reference_number)) flags.push('Player changed the reference that OCR read')
+  if (p.ocr_amount != null && Number(p.ocr_amount) !== Number(p.amount_paid)) flags.push(`Receipt shows ${fmtPHP(p.ocr_amount)}, player entered ${fmtPHP(p.amount_paid)}`)
+  if (p.package_price != null && Number(p.amount_paid) < Number(p.package_price)) flags.push(`Amount paid is below the ${fmtPHP(p.package_price)} package price`)
+  return { flags }
+}
 
 export default function AdminPayments() {
   const [payments, setPayments] = useState([])
@@ -30,10 +42,28 @@ export default function AdminPayments() {
 
   useEffect(() => { fetchPayments() }, [page, statusFilter])
 
-  const handleVerify = async () => {
+  // The receipt image is behind admin auth, so it is fetched with the token
+  // and shown from a blob URL rather than linked directly.
+  const [receiptUrl, setReceiptUrl] = useState(null)
+  const [receiptError, setReceiptError] = useState('')
+  useEffect(() => {
+    setReceiptUrl(null); setReceiptError('')
+    if (!selected?.receipt_id) return
+    let url
+    api.get(`/admin/receipts/${selected.receipt_id}/image`, { responseType: 'blob' })
+      .then(r => { url = URL.createObjectURL(r.data); setReceiptUrl(url) })
+      .catch(err => setReceiptError(err.response?.status === 410 ? 'Image no longer on the server' : 'Could not load receipt'))
+    return () => { if (url) URL.revokeObjectURL(url) }
+  }, [selected?.receipt_id])
+
+  // Takes the action as an argument: reading it from state straight after
+  // setAction() sent the previous (often empty) value, so Approve/Reject in
+  // the details modal was refused with "Action must be approved or rejected".
+  const handleVerify = async (chosen = action) => {
+    setAction(chosen)
     setProcessing(true)
     try {
-      await api.patch(`/admin/payments/${selected.purchase_id}/verify`, { action, admin_notes: notes })
+      await api.patch(`/admin/payments/${selected.purchase_id}/verify`, { action: chosen, admin_notes: notes })
       setSelected(null); setNotes(''); setAction('')
       fetchPayments()
     } catch (err) {
@@ -96,7 +126,12 @@ export default function AdminPayments() {
                     <p className="text-xs text-forest-600">{p.coin_amount?.toLocaleString()} coins</p>
                   </td>
                   <td className="table-cell font-semibold">{fmtPHP(p.amount_paid)}</td>
-                  <td className="table-cell font-mono text-xs">{p.gcash_reference_number}</td>
+                  <td className="table-cell font-mono text-xs">
+                    {p.gcash_reference_number}
+                    {checks(p).flags.length > 0
+                      ? <span title={checks(p).flags.join('\n')} className="ml-1 inline-flex align-middle text-amber-500"><AlertTriangle size={13} /></span>
+                      : p.receipt_id && <span title="Matches the receipt" className="ml-1 inline-flex align-middle text-forest-500"><ShieldCheck size={13} /></span>}
+                  </td>
                   <td className="table-cell text-xs">{fmtDate(p.submitted_at)}</td>
                   <td className="table-cell"><Badge status={p.status} /></td>
                   <td className="table-cell">
@@ -131,8 +166,9 @@ export default function AdminPayments() {
 
       {/* Detail / Verify Modal */}
       {selected && (
-        <Modal title="Payment Details" onClose={() => { setSelected(null); setAction(''); setNotes('') }} size="md">
-          <div className="space-y-3 text-sm mb-5">
+        <Modal title="Payment Details" onClose={() => { setSelected(null); setAction(''); setNotes('') }} size="lg">
+          <div className="grid sm:grid-cols-2 gap-5 mb-5">
+          <div className="space-y-3 text-sm">
             {[
               ['Player', selected.player_name],
               ['Game User ID', selected.game_user_id],
@@ -153,6 +189,41 @@ export default function AdminPayments() {
                 <span className="text-gray-700">{selected.admin_notes}</span>
               </div>
             )}
+
+            {/* What OCR read from the receipt, against what was submitted */}
+            {selected.receipt_id && (
+              <div className="mt-4 rounded-lg border border-gray-100 bg-gray-50 p-3 space-y-1.5">
+                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Read from receipt (OCR)</p>
+                <p><span className="text-gray-500">Reference:</span> <span className="font-mono">{selected.ocr_reference || '— not readable —'}</span></p>
+                <p><span className="text-gray-500">Amount:</span> {selected.ocr_amount != null ? fmtPHP(selected.ocr_amount) : '— not readable —'}</p>
+                {checks(selected).flags.length > 0 ? (
+                  <ul className="pt-1 space-y-1">
+                    {checks(selected).flags.map(f => (
+                      <li key={f} className="flex gap-1.5 text-amber-700 text-xs"><AlertTriangle size={14} className="flex-shrink-0" />{f}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="flex gap-1.5 text-forest-700 text-xs pt-1"><ShieldCheck size={14} />Reference and amount match the receipt</p>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div>
+            {!selected.receipt_id ? (
+              <div className="h-full min-h-[200px] flex flex-col items-center justify-center rounded-lg border-2 border-dashed border-gray-200 text-gray-400 text-sm">
+                <Receipt size={28} className="mb-2" />No receipt uploaded<span className="text-xs">(submitted before receipts were required)</span>
+              </div>
+            ) : receiptUrl ? (
+              <a href={receiptUrl} target="_blank" rel="noreferrer" title="Open full size">
+                <img src={receiptUrl} alt="GCash receipt" className="w-full max-h-[460px] object-contain rounded-lg border border-gray-200 bg-gray-50" />
+              </a>
+            ) : (
+              <div className="h-full min-h-[200px] flex items-center justify-center rounded-lg bg-gray-50 text-gray-400 text-sm">
+                {receiptError || 'Loading receipt...'}
+              </div>
+            )}
+          </div>
           </div>
 
           {selected.status === 'pending' && (
@@ -162,11 +233,11 @@ export default function AdminPayments() {
                 value={notes} onChange={e => setNotes(e.target.value)} />
 
               <div className="flex gap-3">
-                <button onClick={() => { setAction('approved'); handleVerify() }} disabled={processing}
+                <button onClick={() => handleVerify('approved')} disabled={processing}
                   className="flex-1 flex items-center justify-center gap-2 bg-forest-600 hover:bg-forest-700 text-white font-semibold py-2 px-4 rounded-lg transition-colors disabled:opacity-50">
                   <Check size={16} /> {processing && action === 'approved' ? 'Processing...' : 'Approve'}
                 </button>
-                <button onClick={() => { setAction('rejected'); handleVerify() }} disabled={processing}
+                <button onClick={() => handleVerify('rejected')} disabled={processing}
                   className="flex-1 flex items-center justify-center gap-2 bg-red-600 hover:bg-red-700 text-white font-semibold py-2 px-4 rounded-lg transition-colors disabled:opacity-50">
                   <X size={16} /> {processing && action === 'rejected' ? 'Processing...' : 'Reject'}
                 </button>
